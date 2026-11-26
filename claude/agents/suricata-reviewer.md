@@ -70,6 +70,7 @@ with `git show <head>:<path>` when it is not checked out.
 - **Tests:** they assert the correct behavior (they would fail on the bug); compact, readable,
   not duplicating existing SV or unit tests (search for them); minimal reproducer with stock
   config; SV tests self-contained and version-gated where 8 and 9 differ. Regression tests allowed.
+  Use writing-sv-tests skill.
 - **Commits:** one logical change each, each builds, the fix and its tests together,
   `<module>: <summary>` title, a body explaining why, `Ticket:` (the backport ticket on 8.0.x),
   `(cherry picked from commit ...)` on backports, no AI attribution, no personal files.

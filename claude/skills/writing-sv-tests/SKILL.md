@@ -58,6 +58,9 @@ checks:
 
 ## Hygiene
 
+- On new slightly different behavior introduced in 9.0.x, gate the relevant checks with 
+  `lt-version: 9` and `min-version: 9` as appropriate.
+  NEVER just raise the min-version of the test itself.
 - Self-contained and conventional: never write into or change another test's directory; copy
   patterns from existing tests instead of inventing mechanisms; keep it portable (Linux,
   FreeBSD, OpenBSD).

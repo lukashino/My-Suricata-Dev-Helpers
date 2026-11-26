@@ -149,7 +149,8 @@ Help messages can even suggest potential fixes.
 - `gh`; `scdev` (authenticated OISF helper; use it read-only, as `pr create`/`next-rev` and
   `issue create` publish): `scdev issue <id> [--json]` reads a Redmine ticket with comments
   (anonymous Redmine API returns 401). Use `--json` for relations: the text output prints the
-  wrong side of incoming ones.
+  wrong side of incoming ones. Drafting a ticket or the `scdev issue create` command for the
+  user, or looking up a Redmine user id: use the filing-redmine-tickets skill.
 - The skills, the `suricata-reviewer` agent, the hook and `.claude/settings.json` live in
   `luk-dev/claude/` and are symlinked into `.claude/` by `luk-dev/setup.sh`: edit them in
   `luk-dev/`.

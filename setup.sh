@@ -1,7 +1,8 @@
 #!/bin/bash
 #
-# Hook luk-dev into a suricata checkout and set up localci next to it. Run
-# from the suricata root:
+# Hook luk-dev into a suricata checkout, set up localci next to it and
+# install scdev and the tools CLAUDE.md and the skills rely on. Run from the
+# suricata root:
 #
 #   ./luk-dev/setup.sh
 #
@@ -99,15 +100,102 @@ for l in "$ROOT"/.claude/agents/* "$ROOT"/.claude/skills/*; do
     fi
 done
 
+# localci and scdev come from gitlab.oisf.net over SSH. Probe it once, with a
+# timeout: a forwarded agent whose client went away hangs instead of failing.
+SSH_OPTS='-o BatchMode=yes -o StrictHostKeyChecking=accept-new'
+GITLAB_SSH=0
+# shellcheck disable=SC2086
+if timeout 20 ssh $SSH_OPTS -T git@gitlab.oisf.net > /dev/null 2>&1; then
+    GITLAB_SSH=1
+else
+    echo "warn:    no SSH login to gitlab.oisf.net within 20 s" >&2
+fi
+
 # localci, shared by the checkouts next to this one
 LOCALCI="$(dirname "$ROOT")/localci"
 if [ -e "$LOCALCI/run.py" ]; then
     echo "ok:      localci in $LOCALCI"
-elif git -c core.sshCommand='ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new' clone -q \
+elif [ "$GITLAB_SSH" -eq 1 ] && git -c core.sshCommand="ssh $SSH_OPTS" clone -q \
         git@gitlab.oisf.net:jish/localci.git "$LOCALCI"; then
     echo "cloned:  localci into $LOCALCI"
 else
     echo "warn:    localci not cloned, it needs git and SSH access to gitlab.oisf.net" >&2
+fi
+
+# scdev, the OISF Redmine/GitHub helper. The binary is built per host, as
+# cargo's home is on local disk; its config is in HOME, shared by the hosts.
+CARGO_DIR="${CARGO_HOME:-$HOME/.cargo}"
+SCDEV_CONF="$HOME/.config/scdev.toml"
+if ! command -v cargo > /dev/null; then
+    echo "warn:    no cargo, scdev not installed" >&2
+else
+    # a cargo run under sudo leaves root-owned files that fail later installs
+    if [ -n "$(find "$CARGO_DIR" ! -user "$(id -u)" -print -quit 2> /dev/null)" ]; then
+        sudo chown -R "$(id -u):$(id -g)" "$CARGO_DIR"
+        echo "fixed:   $CARGO_DIR is owned by $(id -un) again"
+    fi
+    # fetches the repository on every run and rebuilds only when it changed
+    if [ "$GITLAB_SSH" -eq 1 ] && CARGO_NET_GIT_FETCH_WITH_CLI=true \
+            GIT_SSH_COMMAND="ssh $SSH_OPTS" \
+            cargo install -q --locked --git ssh://git@gitlab.oisf.net/jish/scdev.git; then
+        echo "ok:      $("$CARGO_DIR/bin/scdev" --version) in $CARGO_DIR/bin"
+        if ! command -v scdev > /dev/null; then
+            echo "warn:    $CARGO_DIR/bin is not in PATH" >&2
+        fi
+    elif [ -x "$CARGO_DIR/bin/scdev" ]; then
+        echo "warn:    scdev not updated, keeping $("$CARGO_DIR/bin/scdev" --version)" >&2
+    else
+        echo "warn:    scdev not installed" >&2
+    fi
+fi
+if [ -f "$SCDEV_CONF" ] && [ -n "$(find "$SCDEV_CONF" -perm /077)" ]; then
+    chmod 600 "$SCDEV_CONF"
+    echo "fixed:   $SCDEV_CONF holds an API key, now mode 600"
+fi
+if [ -z "${REDMINE_API_KEY:-}" ] && ! grep -qs '^api_key' "$SCDEV_CONF"; then
+    echo "warn:    scdev has no Redmine API key, run: scdev config" >&2
+fi
+
+# Tools CLAUDE.md and the skills rely on, as command:package. The Python
+# modules are installed system-wide: sudo, which the SV live tests run under,
+# does not see the user site-packages.
+TOOLS=(gh:gh rustfmt:rustfmt cargo-clippy:clippy bindgen:bindgen-cli valgrind:valgrind
+    scan-build:clang-analyzer tshark:wireshark-cli npx:npm)
+PYMODS=(yaml:python3-pyyaml scapy:python3-scapy jsonschema:python3-jsonschema)
+if command -v dnf > /dev/null; then
+    pkgs=()
+    for t in "${TOOLS[@]}"; do
+        command -v "${t%%:*}" > /dev/null || pkgs+=("${t#*:}")
+    done
+    for m in "${PYMODS[@]}"; do
+        python3 -I -c "import ${m%%:*}" 2> /dev/null || pkgs+=("${m#*:}")
+    done
+    # the default nodejs stream is too old for the MCP servers started with npx
+    if ! command -v npx > /dev/null; then
+        sudo dnf -y -q module enable nodejs:22 || true
+    fi
+    # strict=0: a package this host's repos lack does not hold back the others
+    if [ "${#pkgs[@]}" -gt 0 ] && sudo dnf -y -q --setopt=skip_if_unavailable=True \
+            --setopt=strict=0 install "${pkgs[@]}"; then
+        echo "ran:     dnf install ${pkgs[*]}"
+    fi
+fi
+for t in "${TOOLS[@]}"; do
+    if command -v "${t%%:*}" > /dev/null; then
+        echo "ok:      ${t%%:*}"
+    else
+        echo "warn:    no ${t%%:*} (package ${t#*:})" >&2
+    fi
+done
+for m in "${PYMODS[@]}"; do
+    if python3 -I -c "import ${m%%:*}" 2> /dev/null; then
+        echo "ok:      python3 module ${m%%:*}"
+    else
+        echo "warn:    no python3 module ${m%%:*} (package ${m#*:})" >&2
+    fi
+done
+if command -v gh > /dev/null && ! gh auth status > /dev/null 2>&1; then
+    echo "warn:    gh is not logged in, run: gh auth login" >&2
 fi
 
 # Rootless podman needs a subuid/subgid range for localci's container jobs,

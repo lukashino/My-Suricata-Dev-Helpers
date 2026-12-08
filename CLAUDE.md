@@ -49,6 +49,15 @@ cd rust && cargo test [module::file::tests::name]
 `-verify` (`suricata-dev` → `../suricata-dev-verify`). Run it from the Suricata root, as it
 uses `./src/suricata` and `./suricata.yaml` from the cwd.
 
+If that directory does not exist, create it instead of skipping SV: as a worktree when another
+`*-verify` checkout sits next to this one, as a clone otherwise. Remote names follow the Suricata
+checkout (`git remote -v`).
+
+```sh
+git -C ../<other-sv> worktree add --detach ../<sv> <oisf-remote>/master
+git clone -o <oisf-remote> https://github.com/OISF/suricata-verify.git ../<sv>
+```
+
 ```sh
 python3 ../<sv>/run.py -q <name> [<name>...]   # SUBSTRING match, not regex; no name = all ~3000
 python3 ../<sv>/run.py --exact <name>
@@ -154,9 +163,12 @@ Help messages can even suggest potential fixes.
 - The skills, the `suricata-reviewer` agent, the hook and `.claude/settings.json` live in
   `luk-dev/claude/` and are symlinked into `.claude/` by `luk-dev/setup.sh`: edit them in
   `luk-dev/`.
+- A tool these instructions name is missing on a host (`gh`, `scdev`, valgrind, rustfmt, bindgen,
+  scan-build, tshark, scapy): re-run `./luk-dev/setup.sh` from the Suricata root, it installs them.
 - OISF remote names vary per checkout (often `github`, not `origin`): check `git remote -v`.
-- HOME is an sshfs mount shared by several hosts; checkouts live on local disk. Python packages
-  (e.g. scapy) are in user site-packages, which `python3 -I` and `sudo` (HOME=/root) hide.
+- HOME is an sshfs mount shared by several hosts; checkouts live on local disk. pip puts Python
+  packages in user site-packages, which `python3 -I` and `sudo` (HOME=/root) hide; `setup.sh`
+  installs the ones SV needs (yaml, scapy, jsonschema) system-wide.
 - `sudo` is passwordless on the dev hosts (live tests, DPDK hugepages); its outputs are root-owned.
 - You can use sudo as necessary, install packages, or make changes, albeit try sudoless paths first. Installing a package that helps is better than writing same funcitonality from scratch.
 

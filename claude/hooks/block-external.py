@@ -43,6 +43,10 @@ GH_READ = {
     "version": None,
 }
 GH_API_WRITE_FLAGS = {"-f", "-F", "--field", "--raw-field", "--input"}
+# every built-in gh command: a `gh` word that is an argument is checked only when one follows it
+GH_COMMANDS = set(GH_READ) | {"agent-task", "alias", "api", "attestation", "codespace",
+                              "completion", "config", "copilot", "extension", "gpg-key", "org",
+                              "preview", "project", "ruleset", "secret", "ssh-key", "variable"}
 
 # scdev: nested read-only command tree (None: anything below is read-only)
 SCDEV_READ = {
@@ -52,6 +56,7 @@ SCDEV_READ = {
     "roadmap": None,
     "reports": None,
     "completions": None,
+    "tree": None,
     "config": None,
     "help": None,
     "pr": {"list": None},
@@ -59,6 +64,33 @@ SCDEV_READ = {
                 "roles": None, "users": {"ls": None, "get": None}},
     "gh": {"ghsa": {"ls": None}},
 }
+
+# scdev groups that can write, with the word that must follow (None: any): a `scdev` word that
+# is an argument is checked only when it starts one of these
+SCDEV_WRITE = {"issue": None, "pr": None, "mr": None, "redmine": None, "fd": None,
+               "freshdesk": None, "gh": {"ghsa"}}
+
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
+KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "{"}
+# commands that run the command following their own options: wrapper -> options taking a value
+WRAPPERS = {
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t", "--user",
+             "--group", "--host", "--prompt", "--chdir", "--chroot"},
+    "doas": {"-u", "-C"},
+    "env": {"-u", "-C", "--unset", "--chdir"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "nice": {"-n", "--adjustment"},
+    "ionice": {"-c", "-n", "--class", "--classdata"},
+    "stdbuf": {"-i", "-o", "-e", "--input", "--output", "--error"},
+    "time": {"-f", "-o", "--format", "--output"},
+    "exec": {"-a"},
+    "command": set(),
+    "builtin": set(),
+    "nohup": set(),
+    "setsid": set(),
+}
+# positional arguments of the wrapper itself, before the command
+WRAPPER_ARGS = {"timeout": 1}
 
 REASON = ("Blocked by luk-dev hook: publishing outside this machine (push, PR/issue writes, "
           "ticket edits) is the user's job. Stop and give the user the exact command to run.")
@@ -131,11 +163,13 @@ def git_blocked(args):
     return bool(sub) and sub[0] in GIT_BLOCKED
 
 
-def gh_blocked(args):
+def gh_blocked(args, strict=True):
     pos = positional(args, {"-R", "--repo", "--hostname"})
     if not pos or args[0] in ("--version", "--help", "-h"):
         return False
     group = pos[0]
+    if not strict and group not in GH_COMMANDS:
+        return False
     if group == "api":
         return gh_api_blocked(args[args.index("api") + 1:])
     if group not in GH_READ:
@@ -169,18 +203,24 @@ def gh_api_blocked(args):
     return method != "GET"
 
 
-def scdev_blocked(args):
+def scdev_blocked(args, strict=True):
     # clap prints help and exits before running any subcommand
     if "--help" in (args[:args.index("--")] if "--" in args else args):
         return False
     pos = positional(args)
+    if not strict:
+        if not pos or pos[0] not in SCDEV_WRITE:
+            return False
+        following = SCDEV_WRITE[pos[0]]
+        if following is not None and (len(pos) < 2 or pos[1] not in following):
+            return False
     node = SCDEV_READ
     for p in pos:
         if node is None:
             return False
         if node == "ISSUE":
-            # `scdev issue <id>` reads; `scdev issue [<id>] create` writes
-            return "create" in pos
+            # `scdev issue <id>` reads; `scdev issue [<id>] create` and `issue update <id>` write
+            return "create" in pos or "update" in pos
         if p not in node:
             return True
         node = node[p]
@@ -203,12 +243,37 @@ def shell_command_arg(args):
     return None
 
 
+def command_index(tokens):
+    """Index of the word the shell runs: past assignments, keywords and wrappers."""
+    i = 0
+    while i < len(tokens):
+        name = os.path.basename(tokens[i])
+        if ASSIGNMENT.match(tokens[i]) or tokens[i] in KEYWORDS:
+            i += 1
+        elif name in WRAPPERS:
+            i += 1
+            while i < len(tokens) and tokens[i].startswith("-"):
+                if name == "command" and tokens[i] in ("-v", "-V"):
+                    # a lookup: the words that follow are names, none is run
+                    return i
+                i += 2 if tokens[i] in WRAPPERS[name] else 1
+            i += WRAPPER_ARGS.get(name, 0)
+        else:
+            break
+    return i
+
+
 def blocked_tokens(tokens):
-    # Look at every word, not just the first, so wrappers (sudo, env, timeout, ...) and
-    # `cd x && git push` style chains are covered.
+    # The command word is held to the allowlists. Later words are mostly arguments
+    # (`dnf install gh glab`, `for t in gh scdev git`), but a wrapper not known here may run
+    # them (`xargs gh pr create`): those are denied only when they read as a known write.
+    cmd = command_index(tokens)
     for i, tok in enumerate(tokens):
+        if i < cmd:
+            continue
         name = os.path.basename(tok)
         rest = tokens[i + 1:]
+        strict = i == cmd
         if name in SHELLS:
             inner = shell_command_arg(rest)
             if inner is not None:
@@ -216,11 +281,15 @@ def blocked_tokens(tokens):
         if name == "eval":
             return blocked(" ".join(rest))
         if name == "git":
-            return git_blocked(rest)
-        if name == "gh":
-            return gh_blocked(rest)
-        if name == "scdev":
-            return scdev_blocked(rest)
+            verdict = git_blocked(rest)
+        elif name == "gh":
+            verdict = gh_blocked(rest, strict)
+        elif name == "scdev":
+            verdict = scdev_blocked(rest, strict)
+        else:
+            continue
+        if verdict or strict:
+            return verdict
     return False
 
 
@@ -236,7 +305,7 @@ FALLBACK = re.compile(
     r"|\bgh\s+(?!(?:pr|issue|run|repo|release|workflow|gist|label|cache)\s+"
     r"(?:view|list|diff|checks|status|watch|download|clone)\b|search\b|auth\s+status\b"
     r"|browse\b|status\b|-)\S"
-    r"|\bscdev\s+(?:pr\s+(?!list\b)|issue\b[^\n;&|]*\bcreate\b|redmine\s+(?!versions|trackers"
+    r"|\bscdev\s+(?:pr\s+(?!list\b)|issue\b[^\n;&|]*\b(?:create|update)\b|redmine\s+(?!versions|trackers"
     r"|statuses|groups|roles|users\s+(?:ls|get)\b)|gh\s+(?!ghsa\s+ls\b))")
 
 

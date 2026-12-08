@@ -10,6 +10,8 @@ an existing test of the same area.
 
 ## Before writing
 
+- No `../<suricata dir>-verify` checkout: create it first as a worktree or clone (CLAUDE.md,
+  "Tests"); a missing checkout is not a reason to leave the test out.
 - Grep SV for existing coverage and state why the new test is not a duplicate. Ask before adding
   tests that were not requested: we face test explosion.
 - Assert the CORRECT behavior, so the test fails on the live bug and passes once fixed. Never

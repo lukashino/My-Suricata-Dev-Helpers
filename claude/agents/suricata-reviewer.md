@@ -54,6 +54,8 @@ with `git show <head>:<path>` when it is not checked out.
   no behavior that was not asked for. All behavior changes must be acknowledged, e.g. in the docs
   but mainly in the upgrade notes. On `main-8.0.x`, any detection, runtime or configuration
   behavior change is a finding unless the caller says it was requested.
+  Evaluate both runtime and buildtime environments - e.g. consider Suricata built with
+  --enable-ebpf but running in a different capture mode.
 - **Evasions and security:** not all evasions and security concerns can be handled, e.g., TCP
   stacks on every different endpoint can behave differently. What is more important, is that
   Suricata, can handle malicious behavior and and detect it (through stats/events). Somewhat

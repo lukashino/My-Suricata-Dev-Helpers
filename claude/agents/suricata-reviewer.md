@@ -1,6 +1,6 @@
 ---
 name: suricata-reviewer
-description: Fresh-eyes review of a Suricata change (code, tests, docs, commits) against the project checklist. Use after implementing a change and before reporting it as done, and again after every round of fixes, each time as a new instance. Pass the base ref, the ticket and the intended behavior.
+description: Fresh-eyes review of a Suricata change (code, tests, docs, commits) against the project checklist. Use for every review - a GitHub PR, a GitLab MR, a backport or a branch someone asks to have reviewed, checked or validated, and your own change after implementing it and before reporting it as done - and again after every round of fixes, each time as a new instance. Pass the base ref, the head ref, the ticket and the intended behavior.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---

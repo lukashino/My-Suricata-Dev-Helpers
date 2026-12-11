@@ -101,6 +101,22 @@ Writing, changing or backporting an SV test: use the writing-sv-tests skill.
 - Firewall mode adds early exits to detection that IDS/IPS never take (e.g. the `return`s and
   `goto next_tx_fw` in `DetectRunTx`). A detection change is not done until those paths were read
   and the firewall SV suite (`run.py -q ruletype-firewall`) was run.
+- `#ifdef` selects what is built, not what runs. Code under `HAVE_<feature>` in shared code
+  (decode, flow, stream, detect, output) runs for every capture method and runmode of a binary
+  built with that feature: gate it at runtime on the feature being in use (a flag or callback
+  the feature itself set), and check the feature compiled in but unused, and compiled out.
+- A callback or union on a shared object (`Packet::BypassPacketsFlow`, `ReleasePacket`, the
+  capture vars union with `plugin_v`, flow storage, thread module slots) is a contract with
+  every implementer. Before changing when it is called or with which packets (tunnel, defrag,
+  pseudo), or writing one union member from shared code, read every implementer under `src/`,
+  `plugins/` and `examples/plugins/`, and expect out-of-tree ones. `plugins/napatech` and
+  `plugins/pfring` are built neither by CI nor on the dev hosts: reading is their only check.
+- What plugins and library users compile against (`src/suricata-plugin.h`, the headers
+  `make install-headers` installs, `rust/sys`), and what is shared with artifacts built or
+  stored separately (eBPF objects and pinned maps, saved datasets, the unix socket protocol),
+  is API/ABI. A changed struct layout or size, enum value, flag bit, signature or callback
+  semantics there is a deliberate change: say so in the commit message and the upgrade guide on
+  `main`; do not make it on 8.0.x.
 - A green targeted test proves only the paths it exercises. For lifetime, locking or mode-specific
   changes, build an adversarial reproducer (several flows on one thread with `--runmode single`,
   short flow timeouts so objects get freed, the changed keyword from every rule type that can
@@ -134,9 +150,19 @@ Build like CI: `cd doc/userguide && python3 -m sphinx -W -q -b html . <scratchpa
 
 ## Review
 
-The final review is always a NEW `suricata-reviewer` agent, given the base ref, the ticket, the
-intended behavior and the invariants the change relies on (new cached state and the scope that
-owns it, locking assumptions); it holds the checklist. Never count your own pass as the review.
+Every review is done by a NEW `suricata-reviewer` agent; it holds the checklist. That covers
+your own change before it is reported as done, and a GitHub PR, GitLab MR, backport or branch
+you are asked to review, check or validate ("is the bug fully fixed", "is this backport fine").
+Your own reading prepares its input and verifies its findings; it never counts as the review.
+
+- Give it the base ref, the head as a local ref (fetch a PR/MR first), the ticket, the intended
+  behavior, the invariants the change relies on (new cached state and the scope that owns it,
+  locking assumptions) and decisions from earlier versions' review threads. Not your findings.
+- For a PR/MR: read the earlier versions' review threads and the author's replies first, and
+  work in a worktree (`.claude/worktrees/review-pr-<N>`, `review-mr-<N>`), not in the user's
+  checkout.
+- Verify each finding before relaying it: reproduce it or cite the code.
+- A report on a change that no `suricata-reviewer` run backs says so in its first line.
 
 ## Development process
 
@@ -160,9 +186,18 @@ Help messages can even suggest potential fixes.
   (anonymous Redmine API returns 401). Use `--json` for relations: the text output prints the
   wrong side of incoming ones. Drafting a ticket or the `scdev issue create` command for the
   user, or looking up a Redmine user id: use the filing-redmine-tickets skill.
-- The skills, the `suricata-reviewer` agent, the hook and `.claude/settings.json` live in
+- The skills, the `suricata-reviewer` agent, the hooks and `.claude/settings.json` live in
   `luk-dev/claude/` and are symlinked into `.claude/` by `luk-dev/setup.sh`: edit them in
   `luk-dev/`.
+- A new worktree has no `CLAUDE.md`, `.claude/` or `luk-dev/` (all untracked): a session or
+  agent working there gets no rules, skills, reviewer agent or push-blocking hook. Right after
+  creating one (`git worktree add`, a worktree tool, an agent with worktree isolation), link
+  them from the main checkout, from the new worktree's root:
+  ```sh
+  "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"/luk-dev/setup.sh --links-only
+  ```
+  It only creates symlinks and local git excludes, so `git status` stays clean and edits under
+  `luk-dev/` land in the one luk-dev repository. Suricata-Verify worktrees don't need it.
 - A tool these instructions name is missing on a host (`gh`, `scdev`, valgrind, rustfmt, bindgen,
   scan-build, tshark, scapy): re-run `./luk-dev/setup.sh` from the Suricata root, it installs them.
 - OISF remote names vary per checkout (often `github`, not `origin`): check `git remote -v`.

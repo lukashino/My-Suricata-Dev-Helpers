@@ -6,9 +6,24 @@
 #
 #   ./luk-dev/setup.sh
 #
+# A git worktree (or another checkout) has none of the untracked harness files.
+# Link them there, without the tool installation, from the worktree's root:
+#
+#   <main checkout>/luk-dev/setup.sh --links-only
+#
 # Safe to re-run.
 
 set -euo pipefail
+
+LINKS_ONLY=0
+case "${1:-}" in
+    --links-only) LINKS_ONLY=1 ;;
+    "") ;;
+    *)
+        echo "usage: setup.sh [--links-only]" >&2
+        exit 2
+        ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT="$(pwd -P)"
@@ -18,11 +33,11 @@ if [ ! -f "$ROOT/src/suricata.c" ]; then
     exit 1
 fi
 
-# link <file in luk-dev> <path in suricata root>
+# link <file in luk-dev, "" for luk-dev itself> <path in suricata root>
 # Relative when luk-dev sits inside the root, so the checkout can be moved as
 # a whole; absolute otherwise, so the root can move independently of luk-dev.
 link() {
-    local src="$SCRIPT_DIR/$1"
+    local src="$SCRIPT_DIR${1:+/$1}"
     local dst="$ROOT/$2"
     local target
     mkdir -p "$(dirname "$dst")"
@@ -71,7 +86,8 @@ if git -C "$ROOT" rev-parse --git-dir > /dev/null 2>&1; then
 
     exclude '/CLAUDE.md'
     exclude '/.claude/'
-    exclude '/luk-dev/'
+    # no trailing slash: in a worktree luk-dev is a symlink, not a directory
+    exclude '/luk-dev'
     exclude 'suricata.yaml.*'
     exclude '!suricata.yaml.in'
     exclude '*.bpf'
@@ -81,9 +97,19 @@ else
     echo "skip:    $ROOT is not a git checkout, no excludes set"
 fi
 
+# a worktree or another checkout: luk-dev lives elsewhere, make it reachable as
+# ./luk-dev here too, as CLAUDE.md and the skills refer to it by that path
+if [ "$SCRIPT_DIR" != "$ROOT/luk-dev" ]; then
+    link "" luk-dev
+fi
 link CLAUDE.md CLAUDE.md
 link claude/settings.json .claude/settings.json
-link claude/hooks/block-external.py .claude/hooks/block-external.py
+for f in "$SCRIPT_DIR"/claude/hooks/*.py; do
+    case "${f##*/}" in
+        test_*) ;;
+        *) link "claude/hooks/${f##*/}" ".claude/hooks/${f##*/}" ;;
+    esac
+done
 for f in "$SCRIPT_DIR"/claude/agents/*.md; do
     link "claude/agents/${f##*/}" ".claude/agents/${f##*/}"
 done
@@ -99,6 +125,10 @@ for l in "$ROOT"/.claude/agents/* "$ROOT"/.claude/skills/*; do
         echo "pruned:  ${l#"$ROOT"/}"
     fi
 done
+
+if [ "$LINKS_ONLY" -eq 1 ]; then
+    exit 0
+fi
 
 # localci and scdev come from gitlab.oisf.net over SSH. Probe it once, with a
 # timeout: a forwarded agent whose client went away hangs instead of failing.

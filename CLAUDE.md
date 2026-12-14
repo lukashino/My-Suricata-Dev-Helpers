@@ -77,6 +77,10 @@ Writing, changing or backporting an SV test: use the writing-sv-tests skill.
   (`git rebase -x 'make -j$(nproc)' <base>`). Keep a fix minimal, tests included,
   split independent fixes, and fold follow-ups into the commit they belong to
   (`git commit --fixup=<sha>`, then `git rebase --autosquash --autostash $(git merge-base <base> HEAD)`).
+- A commit message, a test README and the PR text describe the final diff, and go stale with
+  every fixup, squash, split or dropped test. After reworking a series, in Suricata and in SV,
+  re-read each against `git show <sha>`: nothing left from an earlier revision (a removed check,
+  a renamed event or option, a case that moved to another commit), nothing the diff does not do.
 - Stage explicit paths, never `git add -A` / `git add .`: checkouts hold untracked personal files
 - clang-format applies to changed lines only; never reformat surrounding code. Use the script:
   it picks clang-format-17 like CI (the system one is newer and formats differently). It diffs
@@ -158,6 +162,19 @@ Your own reading prepares its input and verifies its findings; it never counts a
 - Give it the base ref, the head as a local ref (fetch a PR/MR first), the ticket, the intended
   behavior, the invariants the change relies on (new cached state and the scope that owns it,
   locking assumptions) and decisions from earlier versions' review threads. Not your findings.
+- Also give it the text that describes the change, verbatim and never as your summary: the PR/MR
+  description saved to a file (`gh pr view <n> -R OISF/suricata --json title,body`,
+  `glab mr view <n>`), or the PR text you drafted for your own change; and the SV side, as the
+  SV checkout with its base and head refs (for a PR, the one its `SV_BRANCH=` line links). It
+  checks them and every commit message against the code; say which of them do not exist.
+- Give it built trees of the head and of the base: it shows each blocker and major runtime
+  finding with an SV test written in the scratchpad (pcap, ASAN or `--valgrind`, replay, live),
+  failing on the head. A missed detection or evasion counts with one misbehaving party; a crafted
+  client plus a crafted server is not a finding (crashes and memory errors always are).
+- Rerun its tests yourself. Commit the ones you pick on top of the reviewed SV branch, never
+  pushed: one per confirmed finding, none that repeats a test of the change, each message naming
+  the finding and the head it fails on. For a PR/MR that is a local branch at its SV head (from
+  SV's upstream `master` when it has no SV side). Report the branch and the run commands.
 - For a PR/MR: read the earlier versions' review threads and the author's replies first, and
   work in a worktree (`.claude/worktrees/review-pr-<N>`, `review-mr-<N>`), not in the user's
   checkout.

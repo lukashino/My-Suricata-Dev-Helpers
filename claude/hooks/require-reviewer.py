@@ -25,7 +25,8 @@ WAIVER = re.compile(r"\b(no|skip|without)\s+(the\s+)?(review|reviewer)\b", re.I)
 REASON = (
     "Blocked once by the luk-dev hook: this session was asked to review {what} and no "
     "`suricata-reviewer` agent was dispatched since. Dispatch a NEW one now (base ref, head as a "
-    "local ref, ticket, intended behavior; not your findings), verify what it reports, then "
+    "local ref, ticket, intended behavior, the PR/MR description verbatim in a file, the SV "
+    "checkout with its base and head; not your findings), verify what it reports, then "
     "answer. If the request was not a review of the change, say in the first line of your answer "
     "that no reviewer run backs it.")
 

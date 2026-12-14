@@ -26,7 +26,10 @@ Every subagent, implementer and reviewer alike, runs on the most capable model a
    "Correctness rules"), on head and base. Fix every FAIL in the commit it belongs to; a bug the
    base already has gets its own commit and ticket.
 6. **Review:** dispatch a NEW `suricata-reviewer` agent with the base ref, the ticket, the
-   intended behavior and the invariants from the plan (cached state and its scope, locking).
+   intended behavior and the invariants from the plan (cached state and its scope, locking),
+   plus the SV checkout with its base and head, the drafted PR text, if any, and built trees of
+   the head and the base. Its SV tests for confirmed findings go on top of the SV branch; once
+   the finding is fixed, fold each into the commit of the fix it tests.
    Verify its findings (superpowers:receiving-code-review), fix the confirmed
    ones, then repeat from step 5 with another new reviewer. Stop when a fresh reviewer reports no
    blocker or major finding.
@@ -44,3 +47,5 @@ Every subagent, implementer and reviewer alike, runs on the most capable model a
 - Taking a green targeted test as evidence for paths it never runs: firewall early exits,
   packet/IP-only/frame post-match, autofp, flow recycle. Those need a reproducer built for them.
 - Folding a pre-existing bug found on the way into the fix's commit without saying so.
+- Fixing the code in a review round and leaving the commit message, the SV commit message, the
+  test README or the PR text as written for the previous round.

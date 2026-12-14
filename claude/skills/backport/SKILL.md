@@ -41,6 +41,9 @@ finishing it. Any change of behavior is a full stop!
    the local CI jobs that run on 8.0.x and are relevant to the change (running-local-ci skill).
 9. **Review:** if any commit was adapted, dispatch a NEW `suricata-reviewer` with base
    `$R/main-8.0.x`, the backport tickets and "same behavior as the `main` commits, nothing else
-   changes on 8.0.x". Fix confirmed findings and re-review with a new instance.
+   changes on 8.0.x", plus the SV checkout with its base and head and built trees of both. Fix confirmed findings and
+   re-review with a new instance. A statement in a `main` commit message that the adaptation
+   made untrue on 8.0.x is covered by the adaptation note in the body (step 5), not by rewriting
+   the original text.
 10. **Report:** both branches, the original → backport commit map, every adaptation and why, test
    results with their commands, and the exact commands for the user to push. Never push.

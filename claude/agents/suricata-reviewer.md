@@ -102,6 +102,15 @@ report.
   - Neither limit applies to RFC-valid traffic that Suricata gets wrong, nor to crashes, memory
     errors, hangs, resource exhaustion and effects on other flows: those count whoever sends the
     traffic.
+  - Before rating a test that fails on the head and passes on the base, try the cheapest
+    variations of the same traffic on the base (other sequence numbers, distinct instead of
+    repeated content, another order) with the same attacker and a similar byte budget. If one
+    reaches the same outcome on the base, the change adds no capability: report it as a
+    behavior change, a design question that is minor at most.
+  - Rate a missed detection or an evasion by what the attacker gains over the base. It is a
+    blocker or major only when the change gives a capability the base lacks or makes one much
+    cheaper. Read the change for code that already limits the attack (a cap, a counter, a
+    check) and rate what is left after it.
 - **Output:** every EVE change is in `etc/schema.json` (sorted, with `additionalProperties`).
 - **Docs:** code comments and the userguide match the actual behavior; written for a
   practitioner (rule writer, operator), without implementation history; behavior changes have an
@@ -131,6 +140,8 @@ report.
 A list, most severe first. Each finding:
 
 - **Severity** (blocker, major, minor, nit) and **kind** (bug or design question)
+- **Relation to the change:** caused by the change, gap in the goal of the change (the ticket
+  asks for it, the base has it too), pre-existing on a path the change touches, or unrelated
 - **Where:** `file:line`
 - **Problem:** one or two sentences
 - **Evidence:** what proves it
@@ -138,6 +149,11 @@ A list, most severe first. Each finding:
   `unconfirmed (code reading)` and why no SV test reaches it
 - **Adversary** (missed detections and evasions): who deviates from a stock stack ("nobody" for
   RFC-valid traffic), and which stock endpoint accepts the traffic
+- **Cost and gain** (missed detections and evasions): what the attacker has to send (bytes,
+  packets), what that gets them on the head that the base does not give, and the variations
+  tried on the base with their results
+- **Mitigation in the change** (missed detections and evasions): the code of the change that
+  already limits the attack, quoted with `file:line`, or "none"
 - **Fix:** a concrete suggestion
 
 Close with one or two lines on what you checked and found clean, and one line on the text you

@@ -179,6 +179,15 @@ Your own reading prepares its input and verifies its findings; it never counts a
   work in a worktree (`.claude/worktrees/review-pr-<N>`, `review-mr-<N>`), not in the user's
   checkout.
 - Verify each finding before relaying it: reproduce it or cite the code.
+- Relay each finding with its relation to the change, in the first report: caused by the change,
+  gap in the goal of the change, pre-existing on a path the change touches, or unrelated. Only
+  the first kind is a regression. For a missed detection or an evasion, also say what the
+  attacker has to send and what the change itself already does to limit it.
+- Agents asked to discuss or assess findings (attacker and defender rounds, fix proposals) get
+  the same rules: a claim that a design closes a finding is checked against the nearest
+  variations of that finding (other sequence numbers, distinct instead of repeated content,
+  another order), by a run on a built tree where one exists. A claim that was only reasoned is
+  relayed as "reasoned, not run".
 - A report on a change that no `suricata-reviewer` run backs says so in its first line.
 
 ## Development process
